@@ -142,8 +142,17 @@ READERS["docx"] = read_docx
 READERS.update({ext: read_photo for ext in PHOTO_EXTENSIONS})
 
 
-def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS) -> Content:
+MAX_FILE_BYTES = 100 * 1024 * 1024  # bigger files are judged by name and type only
+
+
+def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS, max_bytes: int = MAX_FILE_BYTES) -> Content:
     """Read what we can about an item's contents. Never raises for a bad file."""
+    if item.is_cloud_placeholder:
+        return Content(note="stored in iCloud only; not read, since that would download it")
+    if item.is_package:
+        return Content(note="app or package; contents not read")
+    if item.size is not None and item.size > max_bytes:
+        return Content(note=f"larger than {max_bytes // (1024 * 1024)} MB; contents not read")
     reader = READERS.get(item.ext.lstrip("."))
     if reader is None:
         return Content(note="contents of this file type aren't read")
