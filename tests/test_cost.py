@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import TempFolderTest, make_tree  # noqa: E402
 
 from sortie.ai_planner import Usage  # noqa: E402
-from sortie.cost import estimate, format_dollars, price  # noqa: E402
+from sortie.cost import approx_dollars, estimate, format_dollars, price  # noqa: E402
 from sortie.scanner import scan  # noqa: E402
 from sortie.summarize import summarize  # noqa: E402
 
@@ -34,6 +34,8 @@ class CostTests(TempFolderTest):
     def test_format_dollars(self):
         self.assertEqual(format_dollars(0.004), "less than $0.01")
         self.assertEqual(format_dollars(1234.5), "$1,234.50")
+        self.assertEqual(approx_dollars(0.31), "about $0.31")
+        self.assertEqual(approx_dollars(0.004), "less than $0.01")
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ class Estimate:
         tokens = f"~{self.input_tokens:,} tokens in, ~{self.output_tokens:,} out"
         if self.dollars is None:
             return f"{tokens} (price unknown for this model)"
-        return f"about {format_dollars(self.dollars)} ({tokens})"
+        return f"{approx_dollars(self.dollars)} ({tokens})"
 
 
 def tokens_in(text: str) -> int:
@@ -76,3 +76,9 @@ def format_dollars(amount: float) -> str:
     if amount < 0.01:
         return "less than $0.01"
     return f"${amount:,.2f}"
+
+
+def approx_dollars(amount: float) -> str:
+    """"about $0.31", or "less than $0.01" (never "about less than $0.01")."""
+    text = format_dollars(amount)
+    return text if amount < 0.01 else f"about {text}"

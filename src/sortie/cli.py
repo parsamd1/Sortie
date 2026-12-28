@@ -17,7 +17,7 @@ from . import __version__
 from .ai_planner import (
     DEFAULT_BATCH_SIZE, DEFAULT_MODEL, AIError, AIPlan, ClaudeClient, check_plan, plan_with_ai,
 )
-from .cost import estimate, format_dollars, price
+from .cost import approx_dollars, estimate, format_dollars, price
 from .executor import NothingToUndo, apply_plan, list_runs, undo_last
 from .ignore import IgnoreRules
 from .planner import MODES, Plan, build_plan, is_candidate
@@ -96,7 +96,7 @@ def _plan_with_ai(args: argparse.Namespace, root: Path, result: ScanResult) -> P
                            batch_size=args.batch_size, on_batch=after_batch)
     spent = price(args.model, ai_plan.usage)
     print(f"Claude usage: {ai_plan.usage.input_tokens:,} tokens in, {ai_plan.usage.output_tokens:,} out"
-          + (f", about {format_dollars(spent)}" if spent is not None else "") + ".\n")
+          + (f", {approx_dollars(spent)}" if spent is not None else "") + ".\n")
 
     blocked = {rel.as_posix() for rel, _ in result.protected + result.skipped}
     decisions = check_plan(ai_plan, summaries, root, blocked)
