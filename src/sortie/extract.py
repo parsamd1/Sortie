@@ -6,6 +6,7 @@ Nothing here sends anything anywhere: this module only reads local files.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,7 +54,40 @@ def read_text_file(path: Path, max_chars: int) -> Content:
     return Content(text=tidy(raw.decode("utf-8", errors="replace"), max_chars))
 
 
+class MissingLibrary(Exception):
+    """An optional package needed to read this file type isn't installed."""
+
+
+def read_pdf(path: Path, max_chars: int) -> Content:
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise MissingLibrary("pypdf")
+    logging.getLogger("pypdf").setLevel(logging.CRITICAL)  # damaged PDFs are reported our way
+    reader = PdfReader(path)
+    if reader.is_encrypted:
+        return Content(details={"pages": str(len(reader.pages))}, note="password-protected PDF")
+    details = {"pages": str(len(reader.pages))}
+    meta = reader.metadata or {}
+    for key, label in (("/Title", "title"), ("/Author", "author"), ("/Subject", "subject")):
+        value = str(meta.get(key) or "").strip()
+        if value:
+            details[label] = value[:200]
+    parts: list[str] = []
+    collected = 0
+    for page in reader.pages[:10]:  # the first pages say what a document is about
+        page_text = page.extract_text() or ""
+        parts.append(page_text)
+        collected += len(page_text)
+        if collected >= max_chars * 2:
+            break
+    text = tidy("\n".join(parts), max_chars)
+    return Content(text=text, details=details,
+                   note=None if text else "no text found (possibly a scanned image)")
+
+
 READERS: dict[str, Reader] = {ext: read_text_file for ext in TEXT_EXTENSIONS}
+READERS["pdf"] = read_pdf
 
 
 def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS) -> Content:
@@ -63,5 +97,7 @@ def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS) -> Content:
         return Content(note="contents of this file type aren't read")
     try:
         return reader(item.path, max_chars)
+    except MissingLibrary as exc:
+        return Content(note=f"needs the optional '{exc}' package: pip install -e \".[ai]\"")
     except Exception as exc:  # a damaged file must not stop the whole run
         return Content(note=f"could not be read ({type(exc).__name__})")
