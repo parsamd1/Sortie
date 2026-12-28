@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Secrets: never commit API keys
+.env
+.env.*
+*.key.json
+
+# macOS
+.DS_Store
+
+# The organizer's own undo history (created inside organized folders)
+.sortie/
+
+# Local demo folders
+demo-*/
