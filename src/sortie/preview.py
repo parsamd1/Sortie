@@ -27,6 +27,9 @@ def render_plan(plan: Plan, max_per_folder: int | None = 8) -> str:
         moves = sorted(by_folder[folder], key=lambda m: m.dst.name.casefold())
         tag = "new folder" if folder.casefold() in new else "existing folder"
         lines.append(f"  {folder}/   ({tag}, {len(moves)} file{'s' if len(moves) != 1 else ''} coming in)")
+        note = plan.note_for(folder)
+        if note:
+            lines.append(f"     \"{note}\"")
         shown = moves if max_per_folder is None else moves[:max_per_folder]
         hidden = len(moves) - len(shown)
         for i, move in enumerate(shown):

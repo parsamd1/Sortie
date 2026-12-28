@@ -46,6 +46,11 @@ class Plan:
     protected: list[tuple[Path, str]] = field(default_factory=list)
     skipped: list[tuple[Path, str]] = field(default_factory=list)
     existing_folders: set[str] = field(default_factory=set)  # top-level names, as on disk
+    folder_notes: dict[str, str] = field(default_factory=dict)  # folder -> what goes in it
+
+    def note_for(self, folder: str) -> str | None:
+        wanted = folder.casefold()
+        return next((note for name, note in self.folder_notes.items() if name.casefold() == wanted), None)
 
     @property
     def folders(self) -> list[str]:

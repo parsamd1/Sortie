@@ -11,6 +11,7 @@ from helpers import TempFolderTest, make_tree, snapshot  # noqa: E402
 from sortie.executor import NothingToUndo, apply_plan, list_runs, undo_last  # noqa: E402
 from sortie.ignore import IgnoreRules  # noqa: E402
 from sortie.planner import build_plan  # noqa: E402
+from sortie.preview import render_plan  # noqa: E402
 from sortie.safety import UnsafeFolderError, check_folder  # noqa: E402
 from sortie.scanner import scan  # noqa: E402
 
@@ -154,6 +155,18 @@ class ApplyUndoTests(TempFolderTest):
         apply_plan(plan_for(self.root))
         runs = list_runs(self.root)
         self.assertEqual((len(runs), runs[0].moves, runs[0].complete, runs[0].undone), (1, 2, True, False))
+
+
+class PreviewTests(TempFolderTest):
+    def test_shows_folders_origins_and_notes(self):
+        make_tree(self.root, {"a.jpg": "1", "untitled folder/b.jpg": "2", "x.qqq": "?"})
+        plan = plan_for(self.root)
+        plan.folder_notes = {"images": "Photos and pictures"}
+        text = render_plan(plan)
+        self.assertIn("Images/   (new folder, 2 files coming in)", text)
+        self.assertIn('"Photos and pictures"', text)
+        self.assertIn("b.jpg   <- from untitled folder/", text)
+        self.assertIn("x.qqq: unrecognized file type", text)
 
 
 class SafetyTests(TempFolderTest):
