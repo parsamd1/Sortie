@@ -12,6 +12,15 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+# AI mode: `pip install -e ".[ai]"`
+ai = [
+    "anthropic>=2.25,<3",   # Claude API
+    "pypdf>=7",             # text from PDFs
+    "python-docx>=1.2",     # text from Word documents
+    "Pillow>=13",           # photo metadata (date taken, camera)
+]
+
 [project.scripts]
 sortie = "sortie.cli:main"
 
