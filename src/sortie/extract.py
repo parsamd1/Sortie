@@ -113,9 +113,33 @@ def read_docx(path: Path, max_chars: int) -> Content:
     return Content(text=text, details=details, note=None if text else "empty document")
 
 
+EXIF_MAKE, EXIF_MODEL, EXIF_DATETIME = 271, 272, 306
+EXIF_IFD, EXIF_DATETIME_ORIGINAL = 0x8769, 36867
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "tif", "tiff", "webp", "heic", "heif"}
+
+
+def read_photo(path: Path, max_chars: int) -> Content:
+    """Photo metadata only: size, date taken, camera. GPS location is deliberately NOT read."""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise MissingLibrary("Pillow")
+    with Image.open(path) as image:
+        details = {"dimensions": f"{image.width}x{image.height}"}
+        exif = image.getexif()
+        taken = exif.get_ifd(EXIF_IFD).get(EXIF_DATETIME_ORIGINAL) or exif.get(EXIF_DATETIME)
+        if taken:
+            details["date taken"] = str(taken).strip()
+        camera = " ".join(str(exif.get(tag, "")).strip() for tag in (EXIF_MAKE, EXIF_MODEL)).strip()
+        if camera:
+            details["camera"] = camera[:100]
+    return Content(details=details)
+
+
 READERS: dict[str, Reader] = {ext: read_text_file for ext in TEXT_EXTENSIONS}
 READERS["pdf"] = read_pdf
 READERS["docx"] = read_docx
+READERS.update({ext: read_photo for ext in PHOTO_EXTENSIONS})
 
 
 def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS) -> Content:
