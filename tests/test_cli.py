@@ -13,6 +13,7 @@ from test_ai_planner import by_keyword  # noqa: E402
 
 from sortie import cli  # noqa: E402
 from sortie.ai_planner import AIError, Usage  # noqa: E402
+from sortie.privacy import CONSENT_FILE, NOTICE_VERSION, has_consent, record_consent  # noqa: E402
 
 FILES = {
     "lease.txt": "Lease agreement for apartment 4B",
@@ -55,6 +56,7 @@ class CliTests(TempFolderTest):
         patcher = mock.patch.object(cli, "ClaudeClient", FakeClaude)
         patcher.start()
         self.addCleanup(patcher.stop)
+        record_consent(self.root)  # consent itself is tested in ConsentTests
 
     def test_rule_mode_dry_run(self):
         code, out = run("organize", str(self.root), "--dry-run")
@@ -104,6 +106,61 @@ class CliTests(TempFolderTest):
         code, out = run("organize", str(self.root), "--instructions", "by project")
         self.assertEqual(code, 2)
         self.assertIn("only work together with --ai", out)
+
+
+class ConsentTests(TempFolderTest):
+    def setUp(self):
+        super().setUp()
+        make_tree(self.root, FILES)
+        FakeClaude.instances = []
+        patcher = mock.patch.object(cli, "ClaudeClient", FakeClaude)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_no_consent_means_nothing_is_read_or_sent(self):
+        with mock.patch("sys.stdin.isatty", return_value=False):
+            code, out = run("organize", str(self.root), "--ai", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("Sortie privacy notice", out)
+        self.assertIn(str(self.root), out)
+        self.assertEqual(FakeClaude.instances, [])  # not even an API check
+        self.assertFalse(has_consent(self.root))
+
+    def test_typing_yes_records_consent_once(self):
+        with mock.patch("sys.stdin.isatty", return_value=True), \
+                mock.patch("builtins.input", side_effect=["yes"]) as asked:
+            code, out = run("organize", str(self.root), "--ai", "--yes", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked.call_count, 1)  # --yes confirms the cost, never the consent
+        self.assertTrue(has_consent(self.root))
+        code, out = run("organize", str(self.root), "--ai", "--yes", "--dry-run")
+        self.assertNotIn("Sortie privacy notice", out)  # not asked again
+
+    def test_anything_but_yes_stops(self):
+        with mock.patch("sys.stdin.isatty", return_value=True), \
+                mock.patch("builtins.input", side_effect=["y"]):
+            code, out = run("organize", str(self.root), "--ai", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("Nothing was read or sent", out)
+        self.assertEqual(FakeClaude.instances, [])
+
+    def test_flag_accepts_for_scripts_and_names_only_is_shown(self):
+        code, out = run("organize", str(self.root), "--ai", "--names-only", "--yes",
+                        "--dry-run", "--accept-privacy-notice")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no file contents will be read or sent", out)
+        self.assertTrue(has_consent(self.root))
+
+    def test_new_notice_version_asks_again(self):
+        (self.root / CONSENT_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / CONSENT_FILE).write_text(f'{{"notice_version": {NOTICE_VERSION - 1}}}')
+        self.assertFalse(has_consent(self.root))
+
+    def test_consent_is_per_folder(self):
+        record_consent(self.root)
+        other = self.root / "elsewhere"
+        other.mkdir()
+        self.assertFalse(has_consent(other))
 
 
 if __name__ == "__main__":

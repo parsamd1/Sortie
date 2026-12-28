@@ -22,6 +22,7 @@ from .executor import NothingToUndo, apply_plan, list_runs, undo_last
 from .ignore import IgnoreRules
 from .planner import MODES, Plan, build_plan, is_candidate
 from .preview import render_plan
+from .privacy import ensure_consent
 from .safety import UnsafeFolderError, check_folder
 from .scanner import ScanResult, scan
 from .summarize import summarize
@@ -53,6 +54,9 @@ def _plan_with_ai(args: argparse.Namespace, root: Path, result: ScanResult) -> P
     candidates = [item for item in result.items if is_candidate(item, args.mode)]
     if not candidates:
         return build_plan(result, mode=args.mode, min_group=args.min_group)
+
+    if not ensure_consent(root, args.names_only, accept=args.accept_privacy_notice):
+        return None
 
     client = ClaudeClient(model=args.model)
     print("Checking your Claude API access...")
@@ -197,6 +201,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="send only names, types, sizes and dates; never read file contents")
     ai.add_argument("--max-cost", type=float, metavar="DOLLARS",
                     help="don't spend more than this (checked before starting and after each batch)")
+    ai.add_argument("--accept-privacy-notice", action="store_true",
+                    help="agree to the privacy notice (PRIVACY.md) without being asked; for scripts")
     ai.add_argument("--model", default=DEFAULT_MODEL, help=f"Claude model to use (default {DEFAULT_MODEL})")
     ai.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, metavar="N",
                     help=f"files per request to Claude (default {DEFAULT_BATCH_SIZE})")
@@ -217,8 +223,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "ai", False) is False and any(
-            getattr(args, opt, None) for opt in ("instructions", "names_only", "max_cost")):
-        parser.error("--instructions, --names-only and --max-cost only work together with --ai")
+            getattr(args, opt, None)
+            for opt in ("instructions", "names_only", "max_cost", "accept_privacy_notice")):
+        parser.error("--instructions, --names-only, --max-cost and --accept-privacy-notice "
+                     "only work together with --ai")
     if getattr(args, "batch_size", 1) < 1:
         parser.error("--batch-size must be at least 1")
     try:
