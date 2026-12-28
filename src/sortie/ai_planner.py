@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Protocol
 
 from .summarize import FileSummary
@@ -302,9 +303,13 @@ class AIDecisions:
         return self.reasons.get(item.rel, "the AI didn't place this file")
 
 
-def check_plan(plan: AIPlan, summaries: list[FileSummary], root, protected_names: set[str]) -> AIDecisions:
-    """Keep only safe, complete decisions. Anything doubtful means the file stays where it is."""
-    protected = {name.casefold() for name in protected_names}
+def check_plan(plan: AIPlan, summaries: list[FileSummary], root, blocked: set[str]) -> AIDecisions:
+    """Keep only safe, complete decisions. Anything doubtful means the file stays where it is.
+
+    `blocked` holds folder paths (relative, any letter case) that must not receive
+    files: protected folders and folders listed in .sortieignore, at any depth.
+    """
+    blocked_paths = {Path(b).as_posix().casefold() for b in blocked}
     decisions = AIDecisions()
     for summary in summaries:
         rel = summary.item.rel
@@ -322,8 +327,9 @@ def check_plan(plan: AIPlan, summaries: list[FileSummary], root, protected_names
         if folder is None:
             decisions.reasons[rel] = f"the AI suggested an unusable folder name ({suggested!r})"
             continue
-        if folder.split("/")[0].casefold() in protected:
-            decisions.reasons[rel] = f"the AI suggested moving it into a protected folder ({folder})"
+        parts = folder.casefold().split("/")
+        if any("/".join(parts[:n]) in blocked_paths for n in range(1, len(parts) + 1)):
+            decisions.reasons[rel] = f"the AI suggested a protected or ignored folder ({folder})"
             continue
         if (root / folder).exists() and not (root / folder).is_dir():
             decisions.reasons[rel] = f"a file named '{folder}' is in the way"

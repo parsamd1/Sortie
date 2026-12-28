@@ -100,7 +100,7 @@ class CheckPlanTests(TempFolderTest):
             ids["e.txt"]: "Blocker",           # a file is in the way
             # f.txt: not assigned at all
         }, batches_done=1, batches_total=1)
-        decisions = check_plan(plan, summaries, self.root, protected_names={"myapp"})
+        decisions = check_plan(plan, summaries, self.root, blocked={"myapp"})
         self.assertEqual(decisions.folder_by_rel, {Path("a.txt"): "Notes"})
         reasons = {rel.name: why for rel, why in decisions.reasons.items()}
         self.assertIn("no good folder", reasons["b.txt"])
@@ -108,6 +108,19 @@ class CheckPlanTests(TempFolderTest):
         self.assertIn("protected", reasons["d.txt"])
         self.assertIn("in the way", reasons["e.txt"])
         self.assertIn("didn't place", reasons["f.txt"])
+
+    def test_nested_protected_and_ignored_folders_are_blocked(self):
+        make_tree(self.root, {"a.txt": "a", "b.txt": "b", "c.txt": "c"})
+        summaries = summarize(scan(self.root).items)
+        ids = {s.item.name: s.id for s in summaries}
+        plan = AIPlan(assignments={ids["a.txt"]: "Projects/MyApp",   # nested protected folder
+                                   ids["b.txt"]: "thesis",           # ignored, different case
+                                   ids["c.txt"]: "Projects"},        # parent of a protected folder: fine
+                      batches_done=1, batches_total=1)
+        decisions = check_plan(plan, summaries, self.root, blocked={"Projects/MyApp", "Thesis"})
+        self.assertEqual(decisions.folder_by_rel, {Path("c.txt"): "Projects"})
+        self.assertIn("protected or ignored", decisions.reasons[Path("a.txt")])
+        self.assertIn("protected or ignored", decisions.reasons[Path("b.txt")])
 
     def test_clean_folder_name(self):
         self.assertEqual(clean_folder_name(" Finance / Taxes  2025 "), "Finance/Taxes 2025")
