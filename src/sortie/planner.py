@@ -66,7 +66,7 @@ def is_generic_folder(name: str) -> bool:
     return bool(GENERIC_FOLDER.match(name.strip()))
 
 
-def _is_candidate(item: Item, mode: str) -> bool:
+def is_candidate(item: Item, mode: str) -> bool:
     if mode == "full":
         return True
     parents = item.rel.parent.parts
@@ -91,7 +91,7 @@ def build_plan(
     groups: dict[str, list[Item]] = defaultdict(list)
     folder_for: dict[str, Path] = {}
     for item in scan.items:
-        if not _is_candidate(item, mode):
+        if not is_candidate(item, mode):
             plan.kept_in_user_folders += 1
             continue
         category = categorize(item)
