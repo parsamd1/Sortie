@@ -11,6 +11,7 @@ batches chose, so names stay consistent across the whole folder.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
@@ -180,7 +181,7 @@ class ClaudeClient:
             output_config={"effort": self.effort,
                            "format": {"type": "json_schema", "schema": PLAN_SCHEMA}},
         )
-        try:
+        with self._friendly_errors():
             if self.model in FALLBACK_MODELS:
                 stream = self._client.beta.messages.stream(
                     betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
@@ -188,6 +189,18 @@ class ClaudeClient:
                 stream = self._client.messages.stream(**kwargs)
             with stream as s:  # streaming avoids timeouts on long answers
                 return s.get_final_message()
+
+    def check_access(self) -> None:
+        """Make sure the key works and the model exists, before reading files or spending anything."""
+        with self._friendly_errors():
+            self._client.models.retrieve(self.model)  # free; no tokens used
+
+    @contextmanager
+    def _friendly_errors(self):
+        import anthropic
+
+        try:
+            yield
         except TypeError as exc:
             if "authentication" in str(exc).lower():
                 raise AIError(NO_CREDENTIALS_HELP) from None
