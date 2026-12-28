@@ -73,6 +73,7 @@ def build_plan(
     mode: str = "respect",
     min_group: int = 2,
     categorize: Callable[[Item], str | None] = rule_categorize,
+    leave_reason: Callable[[Item], str] | None = None,
 ) -> Plan:
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
@@ -90,7 +91,8 @@ def build_plan(
             continue
         category = categorize(item)
         if category is None:
-            plan.left_in_place.append((item.rel, "unrecognized file type"))
+            reason = leave_reason(item) if leave_reason else "unrecognized file type"
+            plan.left_in_place.append((item.rel, reason))
             continue
         folder = resolve_folder(root, category)
         key = folder.as_posix().casefold()

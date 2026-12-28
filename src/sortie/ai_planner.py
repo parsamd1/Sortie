@@ -262,3 +262,75 @@ def plan_with_ai(
         if on_batch and on_batch(plan) is False:
             break
     return plan
+
+
+# --------------------------------------------------------------------------
+# Checking the AI's answer before anything uses it
+# --------------------------------------------------------------------------
+
+MAX_FOLDER_DEPTH = 2
+MAX_FOLDER_PART_LENGTH = 80
+
+
+def clean_folder_name(name: str) -> str | None:
+    """A safe relative folder path from the AI's suggestion, or None if it isn't usable."""
+    if not isinstance(name, str) or "\\" in name or name.startswith("/"):
+        return None
+    parts = [" ".join(part.split()) for part in name.split("/")]
+    if not parts or len(parts) > MAX_FOLDER_DEPTH:
+        return None
+    for part in parts:
+        if (not part or part in (".", "..") or part.startswith(".") or ":" in part
+                or len(part) > MAX_FOLDER_PART_LENGTH
+                or any(ord(ch) < 32 for ch in part)):
+            return None
+    return "/".join(parts)
+
+
+@dataclass
+class AIDecisions:
+    """The AI plan, checked and keyed by file path, ready for the planner."""
+
+    folder_by_rel: dict = field(default_factory=dict)   # Path -> folder
+    reasons: dict = field(default_factory=dict)          # Path -> why it stays put
+    folders: dict[str, str] = field(default_factory=dict)  # folder -> description
+
+    def categorize(self, item) -> str | None:
+        return self.folder_by_rel.get(item.rel)
+
+    def leave_reason(self, item) -> str:
+        return self.reasons.get(item.rel, "the AI didn't place this file")
+
+
+def check_plan(plan: AIPlan, summaries: list[FileSummary], root, protected_names: set[str]) -> AIDecisions:
+    """Keep only safe, complete decisions. Anything doubtful means the file stays where it is."""
+    protected = {name.casefold() for name in protected_names}
+    decisions = AIDecisions()
+    for summary in summaries:
+        rel = summary.item.rel
+        if summary.id not in plan.assignments:
+            if plan.batches_done < plan.batches_total:
+                decisions.reasons[rel] = "not planned: the run stopped early"
+            else:
+                decisions.reasons[rel] = "the AI didn't place this file"
+            continue
+        suggested = plan.assignments[summary.id]
+        if suggested == "":
+            decisions.reasons[rel] = "the AI found no good folder for it"
+            continue
+        folder = clean_folder_name(suggested)
+        if folder is None:
+            decisions.reasons[rel] = f"the AI suggested an unusable folder name ({suggested!r})"
+            continue
+        if folder.split("/")[0].casefold() in protected:
+            decisions.reasons[rel] = f"the AI suggested moving it into a protected folder ({folder})"
+            continue
+        if (root / folder).exists() and not (root / folder).is_dir():
+            decisions.reasons[rel] = f"a file named '{folder}' is in the way"
+            continue
+        decisions.folder_by_rel[rel] = folder
+    for name, description in plan.folders.items():
+        folder = clean_folder_name(name)
+        if folder:
+            decisions.folders[folder] = description
+    return decisions
