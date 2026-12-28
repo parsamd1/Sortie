@@ -86,8 +86,36 @@ def read_pdf(path: Path, max_chars: int) -> Content:
                    note=None if text else "no text found (possibly a scanned image)")
 
 
+def read_docx(path: Path, max_chars: int) -> Content:
+    try:
+        import docx
+    except ImportError:
+        raise MissingLibrary("python-docx")
+    document = docx.Document(str(path))
+    details = {}
+    props = document.core_properties
+    for label, value in (("title", props.title), ("author", props.author), ("subject", props.subject)):
+        if value and value.strip():
+            details[label] = value.strip()[:200]
+    parts: list[str] = []
+    collected = 0
+    for paragraph in document.paragraphs:
+        if paragraph.text.strip():
+            parts.append(paragraph.text)
+            collected += len(paragraph.text)
+            if collected >= max_chars * 2:
+                break
+    if collected < max_chars:  # forms and invoices often keep their text in tables
+        for table in document.tables[:5]:
+            for row in table.rows:
+                parts.append(" | ".join(cell.text.strip() for cell in row.cells))
+    text = tidy("\n".join(parts), max_chars)
+    return Content(text=text, details=details, note=None if text else "empty document")
+
+
 READERS: dict[str, Reader] = {ext: read_text_file for ext in TEXT_EXTENSIONS}
 READERS["pdf"] = read_pdf
+READERS["docx"] = read_docx
 
 
 def extract(item: Item, max_chars: int = DEFAULT_MAX_CHARS) -> Content:
