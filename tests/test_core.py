@@ -100,6 +100,19 @@ class PlanTests(TempFolderTest):
         self.assertEqual(plan.new_folders, [])
 
 
+    def test_two_level_folders_reuse_existing_spelling(self):
+        make_tree(self.root, {"Finance/old.pdf": "0", "a.pdf": "1", "b.pdf": "2"})
+        plan = build_plan(scan(self.root), categorize=lambda item: "finance/Taxes 2025")
+        self.assertEqual(sorted(m.dst.as_posix() for m in plan.moves),
+                         ["Finance/Taxes 2025/a.pdf", "Finance/Taxes 2025/b.pdf"])
+        self.assertEqual(plan.folders, ["Finance/Taxes 2025"])
+        self.assertEqual(plan.new_folders, ["Finance/Taxes 2025"])
+        apply_plan(plan)
+        self.assertTrue((self.root / "Finance/Taxes 2025/a.pdf").is_file())
+        undo_last(self.root)
+        self.assertEqual(sorted(p.name for p in (self.root / "Finance").iterdir()), ["old.pdf"])
+
+
 class ApplyUndoTests(TempFolderTest):
     def test_apply_then_undo_restores_everything(self):
         make_tree(self.root, MESSY)

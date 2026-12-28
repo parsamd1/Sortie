@@ -18,7 +18,7 @@ def render_plan(plan: Plan, max_per_folder: int | None = 8) -> str:
 
     by_folder: dict[str, list[Move]] = defaultdict(list)
     for move in plan.moves:
-        by_folder[move.dst.parts[0]].append(move)
+        by_folder[move.dst.parent.as_posix()].append(move)
     new = {f.casefold() for f in plan.new_folders}
 
     if not plan.moves:
