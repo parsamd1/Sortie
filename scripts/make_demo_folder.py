@@ -38,8 +38,8 @@ FILES = {
                                "Return July 20, 2026. Booking reference QX7P2L.",
     "Rome hotel booking.pdf": "Booking confirmation: Hotel Roma Centro, July 12 to 16, 2026. 2 guests.",
     "italy-itinerary.txt": "Italy trip: Rome July 12-16, Florence July 16-20. Colosseum tickets booked.",
-    # Photos (real images with camera dates when Pillow is installed)
-    "IMG_2041.jpg": "", "IMG_2042.jpg": "", "IMG_2043.jpg": "",
+    # Photos (real images with camera dates when Pillow is installed; HEIC like newer iPhones)
+    "IMG_2041.jpg": "", "IMG_2042.HEIC": "", "IMG_2043.HEIC": "",
     "untitled folder/IMG_0007.jpg": "",
     "Screenshot 2026-11-02 at 09.14.33.png": "", "Screenshot 2026-11-05 at 17.40.01.png": "",
     # Odds and ends
@@ -54,8 +54,8 @@ FILES = {
 }
 
 PHOTO_DATES = {
-    "IMG_2041.jpg": "2026:07:13 10:22:05", "IMG_2042.jpg": "2026:07:14 18:40:11",
-    "IMG_2043.jpg": "2026:07:17 12:03:47", "untitled folder/IMG_0007.jpg": "2026:07:18 09:15:00",
+    "IMG_2041.jpg": "2026:07:13 10:22:05", "IMG_2042.HEIC": "2026:07:14 18:40:11",
+    "IMG_2043.HEIC": "2026:07:17 12:03:47", "untitled folder/IMG_0007.jpg": "2026:07:18 09:15:00",
 }
 
 
@@ -100,6 +100,9 @@ def write_docx(path: Path, text: str) -> bool:
 def write_photo(path: Path, rel: str) -> bool:
     try:
         from PIL import Image
+        if path.suffix.lower() == ".heic":
+            import pillow_heif
+            pillow_heif.register_heif_opener()
     except ImportError:
         return False
     image = Image.new("RGB", (320, 240), (90, 140, 200))
@@ -127,7 +130,7 @@ def main() -> int:
             if not write_docx(path, text):
                 real_docs = False
                 path.write_text(text + "\n")
-        elif suffix in (".jpg", ".png"):
+        elif suffix in (".jpg", ".png", ".heic"):
             if not write_photo(path, rel):
                 real_photos = False
                 path.write_text("sample image\n")
