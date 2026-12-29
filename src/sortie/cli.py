@@ -49,6 +49,9 @@ def _progress(label: str) -> Callable[[int, int], None]:
     return show
 
 
+MAX_OFF_LIMITS = 100  # enough for any real folder; keeps the request small
+
+
 def _plan_with_ai(args: argparse.Namespace, root: Path, result: ScanResult) -> Plan | None:
     """Ask Claude for a plan. Returns None if the person cancels or the budget says no."""
     candidates = [item for item in result.items if is_candidate(item, args.mode)]
@@ -67,7 +70,12 @@ def _plan_with_ai(args: argparse.Namespace, root: Path, result: ScanResult) -> P
     else:
         print(f"Reading {len(candidates)} file(s)...")
     summaries = summarize(candidates, read_contents=not args.names_only, on_progress=_progress("Reading"))
-    existing = sorted(build_plan(result, mode=args.mode).existing_folders, key=str.casefold)
+    # Protected and ignored folders are never offered for reuse; Claude is told to stay out of them.
+    blocked = {rel.as_posix() for rel, _ in result.protected + result.skipped}
+    blocked_names = {b.casefold() for b in blocked}
+    existing = sorted((name for name in build_plan(result, mode=args.mode).existing_folders
+                       if name.casefold() not in blocked_names), key=str.casefold)
+    off_limits = sorted((b for b in blocked if (root / b).is_dir()), key=str.casefold)[:MAX_OFF_LIMITS]
 
     guess = estimate(summaries, args.model, args.batch_size, existing, args.mode, args.instructions)
     print(f"\nSortie will send summaries of {len(summaries)} file(s) to Claude ({args.model}).")
@@ -93,12 +101,11 @@ def _plan_with_ai(args: argparse.Namespace, root: Path, result: ScanResult) -> P
         return True
 
     ai_plan = plan_with_ai(summaries, client, existing, args.mode, args.instructions,
-                           batch_size=args.batch_size, on_batch=after_batch)
+                           batch_size=args.batch_size, on_batch=after_batch, off_limits=off_limits)
     spent = price(args.model, ai_plan.usage)
     print(f"Claude usage: {ai_plan.usage.input_tokens:,} tokens in, {ai_plan.usage.output_tokens:,} out"
           + (f", {approx_dollars(spent)}" if spent is not None else "") + ".\n")
 
-    blocked = {rel.as_posix() for rel, _ in result.protected + result.skipped}
     decisions = check_plan(ai_plan, summaries, root, blocked)
     plan = build_plan(result, mode=args.mode, min_group=args.min_group,
                       categorize=decisions.categorize, leave_reason=decisions.leave_reason)
