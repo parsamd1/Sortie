@@ -226,6 +226,7 @@ def build_request(
     chosen_so_far: dict[str, str],
     mode: str,
     instructions: str | None,
+    off_limits: list[str] | None = None,
 ) -> str:
     parts = []
     if mode == "respect":
@@ -235,6 +236,10 @@ def build_request(
     if existing_folders:
         parts.append("Folders that already exist (reuse when a file fits):\n"
                      + "\n".join(f"- {name}" for name in existing_folders))
+    if off_limits:
+        parts.append("Off-limits folders (code projects or excluded by the person): never put files "
+                     "in them, and don't name a new folder the same:\n"
+                     + "\n".join(f"- {name}" for name in off_limits))
     if chosen_so_far:
         parts.append("Folders already chosen for earlier files (reuse these names when they fit):\n"
                      + "\n".join(f"- {name}: {desc}" for name, desc in chosen_so_far.items()))
@@ -253,13 +258,14 @@ def plan_with_ai(
     instructions: str | None = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     on_batch: Callable[[AIPlan], bool] | None = None,
+    off_limits: list[str] | None = None,
 ) -> AIPlan:
     """Plan in batches. `on_batch` runs after each batch; returning False stops early."""
     plan = AIPlan()
     batches = [summaries[i:i + batch_size] for i in range(0, len(summaries), batch_size)]
     plan.batches_total = len(batches)
     for batch in batches:
-        user = build_request(batch, existing_folders or [], plan.folders, mode, instructions)
+        user = build_request(batch, existing_folders or [], plan.folders, mode, instructions, off_limits)
         data, usage = client.ask(SYSTEM_PROMPT, user)
         plan.usage.add(usage)
         for folder in data.get("folders", []):
