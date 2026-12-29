@@ -13,16 +13,21 @@ Sortie works in two ways:
 Requires Python 3.10+ on macOS (Linux should work too).
 
 ```bash
-git clone <this repo>
+git clone https://github.com/parsamd1/sortie.git
 cd sortie
-pip install -e ".[ai]"        # installs the `sortie` command, with AI mode
-                              # (or `pip install -e .` for rule mode only, no extra packages)
+python3 -m venv .venv             # a private Python setup for Sortie, inside this folder
+source .venv/bin/activate         # use it in this terminal window
+pip install -e ".[ai]"            # installs the `sortie` command, with AI mode
+                                  # (or `pip install -e .` for rule mode only, no extra packages)
 
 # Try it safely on a made-up messy folder first:
-python3 scripts/make_demo_folder.py demo-downloads
+python scripts/make_demo_folder.py demo-downloads
 sortie organize demo-downloads --dry-run          # rule mode
 sortie organize demo-downloads --ai --dry-run     # AI mode
 ```
+
+In a new terminal window, run `source .venv/bin/activate` from the `sortie` folder again
+before using `sortie`, or call it by its full path: `/path/to/sortie/.venv/bin/sortie`.
 
 ### Setting up AI mode
 
