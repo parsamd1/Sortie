@@ -81,6 +81,18 @@ class CliTests(TempFolderTest):
         self.assertNotIn("chapter.txt", request)
         self.assertNotIn("Lease law history", request)
 
+    def test_protected_and_ignored_folders_are_off_limits_not_reusable(self):
+        make_tree(self.root, {"Website/package.json": "{}", "Private/diary.txt": "dear diary"})
+        run("organize", str(self.root), "--ai", "--yes", "--dry-run", "--exclude", "Private")
+        sections = FakeClaude.instances[0].requests[0].split("\n\n")
+        reusable = next(p for p in sections if p.startswith("Folders that already exist"))
+        off_limits = next(p for p in sections if p.startswith("Off-limits folders"))
+        self.assertIn("- Thesis", reusable)
+        self.assertNotIn("Website", reusable)
+        self.assertNotIn("Private", reusable)
+        self.assertIn("- Website", off_limits)
+        self.assertIn("- Private", off_limits)
+
     def test_names_only_sends_no_contents(self):
         run("organize", str(self.root), "--ai", "--names-only", "--yes", "--dry-run")
         request = FakeClaude.instances[0].requests[0]

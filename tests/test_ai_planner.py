@@ -77,6 +77,15 @@ class PlanWithAITests(TempFolderTest):
         self.assertIn("- Work", request)
         self.assertIn("<files>", request)
 
+    def test_off_limits_folders_reach_the_request(self):
+        make_tree(self.root, {"notes.txt": "homepage wireframe"})
+        client = FakeClient(by_keyword({}))
+        plan_with_ai(self.summaries(), client, off_limits=["Website"])
+        self.assertIn("Off-limits folders", client.requests[0])
+        self.assertIn("- Website", client.requests[0])
+        plan_with_ai(self.summaries(), client)
+        self.assertNotIn("Off-limits", client.requests[1])
+
     def test_stopping_early_leaves_the_rest_in_place(self):
         make_tree(self.root, {"a.txt": "tax", "b.txt": "tax", "c.txt": "tax"})
         summaries = self.summaries()
