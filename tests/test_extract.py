@@ -3,12 +3,14 @@ import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from helpers import TempFolderTest, make_tree, minimal_pdf  # noqa: E402
 
+from sortie import extract as extract_module  # noqa: E402
 from sortie.extract import extract  # noqa: E402
 from sortie.scanner import scan  # noqa: E402
 
@@ -71,17 +73,36 @@ class ExtractTests(TempFolderTest):
         self.assertIn("Start | January", content.text)
         self.assertEqual(content.details["title"], "Cover letter")
 
-    @unittest.skipUnless(has("PIL"), "Pillow not installed")
-    def test_photo_metadata_without_location(self):
+    def save_photo(self, name: str) -> None:
         from PIL import Image
         exif = Image.Exif()
         exif[271], exif[272] = "Apple", "iPhone 16"
         exif.get_ifd(0x8769)[36867] = "2026:07:14 18:22:05"
         exif.get_ifd(0x8825)[2] = (40.0, 26.0, 46.0)  # GPS latitude: must not leak
-        Image.new("RGB", (64, 48)).save(self.root / "IMG_1.jpg", exif=exif)
-        details = extract(self.item("IMG_1.jpg")).details
-        self.assertEqual(details, {"dimensions": "64x48", "date taken": "2026:07:14 18:22:05",
-                                   "camera": "Apple iPhone 16"})
+        Image.new("RGB", (64, 48)).save(self.root / name, exif=exif)
+
+    PHOTO_DETAILS = {"dimensions": "64x48", "date taken": "2026:07:14 18:22:05",
+                     "camera": "Apple iPhone 16"}
+
+    @unittest.skipUnless(has("PIL"), "Pillow not installed")
+    def test_photo_metadata_without_location(self):
+        self.save_photo("IMG_1.jpg")
+        self.assertEqual(extract(self.item("IMG_1.jpg")).details, self.PHOTO_DETAILS)
+
+    @unittest.skipUnless(has("PIL") and has("pillow_heif"), "Pillow or pillow-heif not installed")
+    def test_iphone_heic_photo_metadata_without_location(self):
+        import pillow_heif
+        pillow_heif.register_heif_opener()  # only so the test can save one
+        self.save_photo("IMG_2.HEIC")
+        self.assertEqual(extract(self.item("IMG_2.HEIC")).details, self.PHOTO_DETAILS)
+
+    @unittest.skipUnless(has("PIL"), "Pillow not installed")
+    def test_heic_without_pillow_heif_says_what_to_install(self):
+        (self.root / "IMG_3.heic").write_bytes(b"\x00\x00\x00\x18ftypheic")
+        with mock.patch.dict(sys.modules, {"pillow_heif": None}), \
+                mock.patch.object(extract_module, "_heif_ready", False):
+            note = extract(self.item("IMG_3.heic")).note
+        self.assertIn("pillow-heif", note)
 
 
 if __name__ == "__main__":
