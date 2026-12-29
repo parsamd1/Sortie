@@ -115,7 +115,21 @@ def read_docx(path: Path, max_chars: int) -> Content:
 
 EXIF_MAKE, EXIF_MODEL, EXIF_DATETIME = 271, 272, 306
 EXIF_IFD, EXIF_DATETIME_ORIGINAL = 0x8769, 36867
-PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "tif", "tiff", "webp", "heic", "heif"}
+HEIF_EXTENSIONS = {"heic", "heif"}  # iPhone photos; Pillow needs the pillow-heif plugin
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "tif", "tiff", "webp"} | HEIF_EXTENSIONS
+
+_heif_ready = False
+
+
+def _enable_heif() -> None:
+    global _heif_ready
+    if not _heif_ready:
+        try:
+            import pillow_heif
+        except ImportError:
+            raise MissingLibrary("pillow-heif")
+        pillow_heif.register_heif_opener()
+        _heif_ready = True
 
 
 def read_photo(path: Path, max_chars: int) -> Content:
@@ -124,6 +138,8 @@ def read_photo(path: Path, max_chars: int) -> Content:
         from PIL import Image
     except ImportError:
         raise MissingLibrary("Pillow")
+    if path.suffix.lower().lstrip(".") in HEIF_EXTENSIONS:
+        _enable_heif()
     with Image.open(path) as image:
         details = {"dimensions": f"{image.width}x{image.height}"}
         exif = image.getexif()
